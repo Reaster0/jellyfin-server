@@ -19,9 +19,9 @@ services:
     container_name: jellyfin
     restart: always
     volumes:
-      - ~/Documents/jellyfin/config:/config
+      - ./jellyfin/config:/config
       - ../media:/media
-      - ~/Documents/jellyfin/config.json:/jellyfin/jellyfin-web/config.json
+      - ./jellyfin/config.json:/jellyfin/jellyfin-web/config.json
     environment:
       - PGID=1000
       - PUID=1000
@@ -134,31 +134,33 @@ services:
     volumes:
       - ./prowlarr:/config
       - watching:/downloads  # transmission watch directory
+      - ./prowlarr/custom:/config/Definitions/Custom # optional, for custom indexers
     
-  jackett: # second indexer manager (for radarr, sonarr, lidarr, etc)
-    image: linuxserver/jackett:latest
-    container_name: jackett
-    restart: always
-    ports:
-      - "9117:9117"
-    environment:
-      - PGID=1000
-      - PUID=1000
-      - TZ=Europe/London
-    volumes:
-      - ./jackett:/config
-      - watching:/downloads # transmission watch directory
+  # jackett: # second indexer manager (for radarr, sonarr, lidarr, etc)
+  #   image: linuxserver/jackett:latest
+  #   container_name: jackett
+  #   restart: always
+  #   ports:
+  #     - "9117:9117"
+  #   environment:
+  #     - PGID=1000
+  #     - PUID=1000
+  #     - TZ=Europe/London
+  #   volumes:
+  #     - ./jackett:/config
+  #     - watching:/downloads # transmission watch directory
   
-  flaresolverr: # captcha solver for cloudflare (needed to bypass restrictions on some torrent sites like ygg)
-    # image: flaresolverr/flaresolverr:latest
-    image: alexfozor/flaresolverr:pr-1300-experimental
-    container_name: flaresolverr
-    restart: unless-stopped
-    environment:
-      - PGUID=1000
-      - PUID=1000
-      - TZ=Europe/London
-      - DRIVER=nodriver
+  # flaresolverr: # captcha solver for cloudflare (needed to bypass restrictions on some torrent sites like ygg)
+  #   # image: teches/flaresolverr:latest
+  #   image: 21hsmw/flaresolverr:nodriver
+  #   container_name: flaresolverr
+  #   restart: unless-stopped
+  #   environment:
+  #     - PGUID=1000
+  #     - PUID=1000
+  #     - TZ=Europe/London
+  #     - DRIVER=nodriver
+  #     - CAPTCHA_SOLVER=${CAPTCHA_SOLVER:-hcaptcha-solver} 
 
   transmission: # torrent client
     image: linuxserver/transmission:latest
@@ -181,6 +183,12 @@ services:
     network_mode: service:vpn-router # forward all traffic to vpn-router
     depends_on:
       - vpn-router
+    healthcheck:
+      test: ["CMD", "curl", "-f", "google.com"]
+      interval: 30s
+      timeout: 10s
+      retries: 2
+      start_period: 60s
 
   vpn-router: # vpn client to hide our ass
     container_name: vpn-router
@@ -200,7 +208,7 @@ services:
       - ./vpn/reaster-ovpn.ovpn:/vpn/vpn.conf:ro
       - ./vpn/credentials.txt:/vpn/credentials.txt:ro
     healthcheck:
-      test: ["CMD", "curl", "ip.me"]
+      test: ["CMD", "curl", "-f", "google.com"]
       interval: 30s
       timeout: 10s
       retries: 2
