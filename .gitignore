@@ -17,3 +17,7 @@ lidarr
 ombi
 jfa-go
 vpn
+bazarr
+*.py
+*.sh
+*.backup

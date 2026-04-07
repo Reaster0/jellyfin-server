@@ -1,10 +1,8 @@
 services:
-
-  # our reverse proxy, default password is admin changeme
+  # our reverse proxy
   nginx-proxy-manager:
     container_name: 'nginx-proxy-manager'
     image: 'jc21/nginx-proxy-manager:latest'
-    # image: 'lepresidente/nginx-proxy-manager' # forked image with recaptcha/crowdsec if you want some security
     restart: unless-stopped
     ports:
       - '80:80'
@@ -13,6 +11,8 @@ services:
     volumes:
       - ./nginx-proxy-manager/data:/data
       - ./nginx-proxy-manager/letsencrypt:/etc/letsencrypt
+      - ./nginx-proxy-manager/custom_nginx:/data/nginx/custom # optional, for custom nginx configuration (like security headers)
+      - ../website/public:/website # for hosting a simple website with nginx-proxy-manager, optional
 
   jellyfin:
     image: jellyfin/jellyfin:latest
@@ -57,8 +57,8 @@ services:
       - 5055:5055
     volumes:
       - ./jellyseer:/app/config
-    # depends_on:
-    #   - jellyfin
+    depends_on:
+      - jellyfin
 
   jfa-go: # gestion of users, password reset and invitations links
     image: hrfee/jfa-go
@@ -105,6 +105,21 @@ services:
       - ./sonarr:/config
       - ../media:/library
 
+  bazarr: # subtitle management for radarr/sonarr
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/London
+    volumes:
+      - ./bazarr/config:/config
+      - ../media:/library
+      # - /path/to/movies:/movies #optional
+      # - /path/to/tv:/tv #optional
+    ports:
+      - 6767:6767
+
   # lidarr: # management of music, requests etc
   #   image: linuxserver/lidarr
   #   container_name: lidarr
@@ -149,18 +164,6 @@ services:
   #   volumes:
   #     - ./jackett:/config
   #     - watching:/downloads # transmission watch directory
-  
-  # flaresolverr: # captcha solver for cloudflare (needed to bypass restrictions on some torrent sites like ygg)
-  #   # image: teches/flaresolverr:latest
-  #   image: 21hsmw/flaresolverr:nodriver
-  #   container_name: flaresolverr
-  #   restart: unless-stopped
-  #   environment:
-  #     - PGUID=1000
-  #     - PUID=1000
-  #     - TZ=Europe/London
-  #     - DRIVER=nodriver
-  #     - CAPTCHA_SOLVER=${CAPTCHA_SOLVER:-hcaptcha-solver} 
 
   transmission: # torrent client
     image: linuxserver/transmission:latest
@@ -214,17 +217,6 @@ services:
       retries: 2
       start_period: 60s
 
-  watchtower: # optional, auto-update of containers
-    image: containrrr/watchtower
-    container_name: watchtower
-    restart: unless-stopped
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      WATCHTOWER_SCHEDULE: 0 4 * * * *
-      WATCHTOWER_CLEANUP: "true"
-      WATCHTOWER_DEBUG: "true"
-  
 volumes:
   watching: # the local volume needed for the link radarr/sonarr -> transmission
     driver: local
