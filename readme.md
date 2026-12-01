@@ -76,6 +76,10 @@ Same as radarr but for TV series. Monitors new episodes, season packs and reques
 
 Automated subtitle management. Works alongside radarr and sonarr to download and manage subtitles for movies and series.
 
+### reclaimerr
+
+Library cleanup tool. Syncs with jellyfin, radarr, sonarr and seerr to find unwatched/stale media and reclaim disk space. Respects protected items and pending requests; automatic deletion is off until explicitly enabled (and the `Delete Cleanup Candidates` task enabled). UI on host port 8111 (container 8000). Data (database, logs, generated `secrets.env`) persisted in `./reclaimerr`.
+
 ### prowlarr
 
 Indexer manager that centralizes torrent/usenet indexer configuration. Radarr and sonarr query prowlarr instead of managing indexers individually. Supports custom indexer definitions.

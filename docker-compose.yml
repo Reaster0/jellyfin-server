@@ -13,6 +13,9 @@ services:
       - TZ=Europe/London
     ports:
       - 8096:8096
+    networks:
+      default:
+        ipv4_address: 172.21.1.10 # fixed, trusted by reclaimerr forward-auth (jellyfin enhanced)
     # deploy: # support for nvidia gpu
     #   resources:
     #     reservations:
@@ -109,6 +112,29 @@ services:
       # - /path/to/tv:/tv #optional
     ports:
       - 6767:6767
+
+  reclaimerr: # library cleanup (unwatched/stale media), talks to jellyfin/radarr/sonarr/seerr
+    image: ghcr.io/jessielw/reclaimerr:latest
+    container_name: reclaimerr
+    restart: unless-stopped
+    ports:
+      - "8111:8000"
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/London
+      # jellyfin enhanced signs users in via this header (plugin field
+      # "Reclaimerr user header" must hold the same value: Remote-User).
+      # only jellyfin's fixed IP may assert an identity.
+      - FORWARD_AUTH_ENABLED=true
+      - FORWARD_AUTH_USER_HEADER=Remote-User
+      - FORWARD_AUTH_TRUSTED_PROXIES=172.21.1.10
+    volumes:
+      - ./reclaimerr:/app/data # db, logs, generated secrets.env (JWT_SECRET/ENCRYPTION_KEY)
+      - ../media:/media # same path jellyfin sees
+      - ../media:/library # same path radarr/sonarr see
+    depends_on:
+      - jellyfin
 
   bookshelf: # bookshelfng (readarr fork) - native hardcover metadata - management of books
     image: ghcr.io/snapetech/bookshelfng:hardcover
@@ -272,3 +298,9 @@ volumes:
   watching: # the local volume needed for the link radarr/sonarr -> transmission
     driver: local
 
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.21.0.0/16
+          ip_range: 172.21.0.0/24 # dynamic IPs; 172.21.1.x kept for fixed ones
