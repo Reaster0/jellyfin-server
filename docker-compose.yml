@@ -1,19 +1,4 @@
 services:
-  # our reverse proxy
-  nginx-proxy-manager:
-    container_name: 'nginx-proxy-manager'
-    image: 'jc21/nginx-proxy-manager:latest'
-    restart: unless-stopped
-    ports:
-      - '80:80'
-      - '81:81'
-      - '443:443'
-    volumes:
-      - ./nginx-proxy-manager/data:/data
-      - ./nginx-proxy-manager/letsencrypt:/etc/letsencrypt
-      - ./nginx-proxy-manager/custom_nginx:/data/nginx/custom # optional, for custom nginx configuration (like security headers)
-      - ../website/public:/website # for hosting a simple website with nginx-proxy-manager, optional
-
   jellyfin:
     image: jellyfin/jellyfin:latest
     container_name: jellyfin
@@ -44,21 +29,26 @@ services:
       retries: 2
       start_period: 60s
 
-  jellyseer: # the service that let users request media (communicate with sonarr/radarr)
-    image: fallenbagel/jellyseerr
-    container_name: jellyseer
-    restart: always
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    #image: ghcr.io/snapetech/seerrng:main
+    init: true
+    container_name: seerr
     environment:
-    # - LOG_LEVEL=debug
-    - TZ=Europe/London
-    - PGID=1000
-    - PUID=1000
+      - LOG_LEVEL=debug
+      - TZ=Europe/London
+      - PORT=5055 #optional
     ports:
       - 5055:5055
     volumes:
-      - ./jellyseer:/app/config
-    depends_on:
-      - jellyfin
+      - ./seerr:/app/config
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/settings/public || exit 1
+      start_period: 20s
+      timeout: 3s
+      interval: 15s
+      retries: 3
+    restart: unless-stopped
 
   jfa-go: # gestion of users, password reset and invitations links
     image: hrfee/jfa-go
@@ -120,6 +110,63 @@ services:
     ports:
       - 6767:6767
 
+  bookshelf: # bookshelfng (readarr fork) - native hardcover metadata - management of books
+    image: ghcr.io/snapetech/bookshelfng:hardcover
+    container_name: bookshelf
+    restart: always
+    ports:
+      - "8787:8787"
+    environment:
+      - PGID=1000
+      - PUID=1000
+      - TZ=Europe/London
+      - HARDCOVER=true
+      - HARDCOVER_NATIVE=true
+      - HARDCOVER_API_KEY=${HARDCOVER_API_KEY}
+    volumes:
+      - ./bookshelf:/config
+      - ../media:/library
+
+  librarr: # book/audiobook/manga search + download manager, exposes torznab + opds
+    image: ghcr.io/jeremiahm37/librarr:latest
+    container_name: librarr
+    restart: always
+    ports:
+      - "6565:5050"
+    environment:
+      - TZ=Europe/London
+      - API_KEY=${LIBRARR_API_KEY}
+      # anna's archive secret key -> enables membership fast downloads,
+      # falls back to public libgen mirrors when unavailable
+      # - ANNAS_ARCHIVE_SECRET_KEY=${ANNA_ARCHIVE_API_KEY}
+      # library root -> ../media/library/books, same root folder bookshelf uses
+      - EBOOK_DIR=/library/library/books
+      - MANGA_DIR=/library/library/books
+      # torrent save path sent to transmission as download-dir.
+      # must be valid INSIDE the transmission container -> ../media:/library is
+      # shared by both, so use the same path radarr/sonarr use.
+      # (QB_ prefix is a misnomer upstream, it feeds transmission too)
+      - QB_SAVE_PATH=/library/downloads/complete
+      # - QB_AUDIOBOOK_SAVE_PATH=/library/downloads/complete
+      - QB_MANGA_SAVE_PATH=/library/downloads/complete
+      # librarr's own view of the same dir (it maps QB_*_SAVE_PATH -> *_INCOMING_DIR
+      # to find finished files). same mount on both sides, so same path.
+      - INCOMING_DIR=/library/downloads/complete
+      - MANGA_INCOMING_DIR=/library/downloads/complete
+      # hardlink into the library so transmission keeps seeding the payload and
+      # no disk is doubled. falls back to a copy by itself if src/dst ever end
+      # up on different filesystems. keeping the torrent is what makes it useful.
+      - IMPORT_MODE=hardlink
+      - REMOVE_TORRENT_AFTER_IMPORT=false
+      # z-library: searchable source, shows up on the torznab main tab
+      # - ZLIBRARY_ENABLED=true
+      # - ZLIBRARY_URL=${ZLIBRARY_URL}
+      # - ZLIBRARY_EMAIL=${ZLIBRARY_EMAIL}
+      # - ZLIBRARY_PASSWORD=${ZLIBRARY_PASSWORD}
+    volumes:
+      - ./librarr:/data
+      - ../media:/library
+
   # lidarr: # management of music, requests etc
   #   image: linuxserver/lidarr
   #   container_name: lidarr
@@ -150,20 +197,20 @@ services:
       - ./prowlarr:/config
       - watching:/downloads  # transmission watch directory
       - ./prowlarr/custom:/config/Definitions/Custom # optional, for custom indexers
-    
-  # jackett: # second indexer manager (for radarr, sonarr, lidarr, etc)
-  #   image: linuxserver/jackett:latest
-  #   container_name: jackett
-  #   restart: always
-  #   ports:
-  #     - "9117:9117"
-  #   environment:
-  #     - PGID=1000
-  #     - PUID=1000
-  #     - TZ=Europe/London
-  #   volumes:
-  #     - ./jackett:/config
-  #     - watching:/downloads # transmission watch directory
+
+  sabnzbd: # usenet download client
+    image: linuxserver/sabnzbd:latest
+    container_name: sabnzbd
+    restart: always
+    ports:
+      - "9092:8080"
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/London
+    volumes:
+      - ./sabnzbd:/config
+      - ../media:/library
 
   transmission: # torrent client
     image: linuxserver/transmission:latest
@@ -192,6 +239,10 @@ services:
       timeout: 10s
       retries: 2
       start_period: 60s
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
 
   vpn-router: # vpn client to hide our ass
     container_name: vpn-router
@@ -220,3 +271,4 @@ services:
 volumes:
   watching: # the local volume needed for the link radarr/sonarr -> transmission
     driver: local
+

@@ -1,5 +1,7 @@
 .env
 ./media
+bookshelf
+librarr
 jellyfin
 jellyfin-unstable
 backup-jellyfin
@@ -16,8 +18,11 @@ wg0.conf
 lidarr
 ombi
 jfa-go
+sabnzbd
+__pycache__
 vpn
 bazarr
 *.py
 *.sh
 *.backup
+seerr
